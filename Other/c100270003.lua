@@ -4,17 +4,31 @@ function s.initial_effect(c)
 	aux.AddCodeList(c,89943723)
 	aux.AddSetNameMonsterList(c,0x3008)
 	--activate
-	local e1=Effect.CreateEffect(c)
-	e1:SetDescription(aux.Stringid(id,0))
-	e1:SetCategory(CATEGORY_SPECIAL_SUMMON+CATEGORY_FUSION_SUMMON+CATEGORY_DECKDES)
-	e1:SetType(EFFECT_TYPE_ACTIVATE)
-	e1:SetCode(EVENT_FREE_CHAIN)
-	e1:SetCountLimit(1,id)
-	e1:SetCondition(s.condition)
-	e1:SetCost(s.cost)
-	e1:SetTarget(s.target)
-	e1:SetOperation(s.activate)
-	c:RegisterEffect(e1)
+	if FusionSpell then
+		local e1=FusionSpell.CreateSummonEffect(c,{
+			fusfilter=s.fs_fusfilter,
+			pre_select_mat_location=LOCATION_HAND|LOCATION_MZONE|LOCATION_DECK,
+			additional_fcheck=s.fs_fcheck
+		})
+		e1:SetDescription(aux.Stringid(id,0))
+		e1:SetCategory(CATEGORY_SPECIAL_SUMMON+CATEGORY_FUSION_SUMMON+CATEGORY_DECKDES)
+		e1:SetCountLimit(1,id)
+		e1:SetCondition(s.condition)
+		e1:SetCost(s.fs_cost)
+		c:RegisterEffect(e1)
+	else
+		local e1=Effect.CreateEffect(c)
+		e1:SetDescription(aux.Stringid(id,0))
+		e1:SetCategory(CATEGORY_SPECIAL_SUMMON+CATEGORY_FUSION_SUMMON+CATEGORY_DECKDES)
+		e1:SetType(EFFECT_TYPE_ACTIVATE)
+		e1:SetCode(EVENT_FREE_CHAIN)
+		e1:SetCountLimit(1,id)
+		e1:SetCondition(s.condition)
+		e1:SetCost(s.cost)
+		e1:SetTarget(s.target)
+		e1:SetOperation(s.activate)
+		c:RegisterEffect(e1)
+	end
 	--disable
 	local e2=Effect.CreateEffect(c)
 	e2:SetDescription(aux.Stringid(id,1))
@@ -121,6 +135,29 @@ function s.activate(e,tp,eg,ep,ev,re,r,rp)
 		tc:CompleteProcedure()
 	end
 	aux.FCheckAdditional=nil
+end
+if FusionSpell then
+	function s.fs_fusfilter(c)
+		return aux.IsMaterialListSetCard(c,0x8)==true
+	end
+	function s.fs_fcheck(tp,mg,fc,mg_all)
+		return s.fcheck(tp,mg_all,fc)
+	end
+	--the Fusion Summon must stay possible without the card discarded
+	function s.fs_costfilter(c,tp,e)
+		if not c:IsDiscardable() then return false end
+		local fe=FusionSpell.CreateSummonEffect(e:GetHandler(),{
+			fusfilter=s.fs_fusfilter,
+			matfilter=function(mc) return mc~=c end,
+			pre_select_mat_location=LOCATION_HAND|LOCATION_MZONE|LOCATION_DECK,
+			additional_fcheck=s.fs_fcheck
+		})
+		return fe:GetTarget()(e,tp,nil,0,0,nil,0,0,0)
+	end
+	function s.fs_cost(e,tp,eg,ep,ev,re,r,rp,chk)
+		if chk==0 then return Duel.IsExistingMatchingCard(s.fs_costfilter,tp,LOCATION_HAND,0,1,nil,tp,e) end
+		Duel.DiscardHand(tp,s.fs_costfilter,1,1,REASON_COST+REASON_DISCARD,nil,tp,e)
+	end
 end
 function s.cfilter2(c)
 	return c:IsFaceup() and c:IsType(TYPE_FUSION) and c:IsSetCard(0x9)
